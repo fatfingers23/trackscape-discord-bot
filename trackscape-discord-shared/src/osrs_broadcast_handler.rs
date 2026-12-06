@@ -1836,6 +1836,138 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_pk_value_handler_templated_value_under_threshold() {
+        let clan_message = ClanMessage {
+            sender: "Insomniacs".to_string(),
+            message: "HungReelRow has been defeated by Techart in The Wilderness<long_0=813906> and lost (<long_0:spacer> coins) worth of loot."
+                .to_string(),
+            clan_name: "Insomniacs".to_string(),
+            rank: "Recruit".to_string(),
+            icon_id: None,
+            is_league_world: None,
+        };
+
+        let mut registered_guild = RegisteredGuildModel::new(123);
+        registered_guild.pk_value_threshold = Some(1_000_000);
+        let ge_item_mapping: Vec<GetItem> = Vec::new();
+        let get_item_mapping = Ok(ge_item_mapping);
+        let quests = Ok(Vec::new());
+        let clogs = Ok(Vec::new());
+        let mock_job_queue = MockJobQueue::new();
+
+        let handler = OSRSBroadcastHandler::new(
+            clan_message,
+            get_item_mapping,
+            quests,
+            clogs,
+            registered_guild,
+            false,
+            MockDropLogs::new(),
+            MockClanMateCollectionLogTotals::new(),
+            MockClanMates::new(),
+            Arc::from(mock_job_queue),
+        );
+
+        let extracted_message = handler.extract_message().await;
+        assert!(
+            extracted_message.is_none(),
+            "The templated loot value is under the threshold and should not be sent"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_pk_value_handler_templated_value_message_sent() {
+        let clan_message = ClanMessage {
+            sender: "Insomniacs".to_string(),
+            message: "HungReelRow has been defeated by Techart in The Wilderness<long_0=813906> and lost (<long_0:spacer> coins) worth of loot."
+                .to_string(),
+            clan_name: "Insomniacs".to_string(),
+            rank: "Recruit".to_string(),
+            icon_id: None,
+            is_league_world: None,
+        };
+
+        let mut registered_guild = RegisteredGuildModel::new(123);
+        registered_guild.pk_value_threshold = Some(500_000);
+        let ge_item_mapping: Vec<GetItem> = Vec::new();
+        let get_item_mapping = Ok(ge_item_mapping);
+        let quests = Ok(Vec::new());
+        let clogs = Ok(Vec::new());
+        let mock_job_queue = MockJobQueue::new();
+
+        let handler = OSRSBroadcastHandler::new(
+            clan_message,
+            get_item_mapping,
+            quests,
+            clogs,
+            registered_guild,
+            false,
+            MockDropLogs::new(),
+            MockClanMateCollectionLogTotals::new(),
+            MockClanMates::new(),
+            Arc::from(mock_job_queue),
+        );
+
+        let extracted_message = handler
+            .extract_message()
+            .await
+            .expect("A PK with a templated loot value over the threshold should be broadcast");
+
+        assert_eq!(extracted_message.type_of_broadcast, BroadcastType::Pk);
+        assert_eq!(extracted_message.player_it_happened_to, "Techart");
+        assert_eq!(
+            extracted_message.message,
+            "HungReelRow has been defeated by Techart in The Wilderness and lost (813,906 coins) worth of loot."
+        );
+    }
+
+    #[tokio::test]
+    async fn test_pk_value_handler_templated_winner_message_sent() {
+        let clan_message = ClanMessage {
+            sender: "Insomniacs".to_string(),
+            message: "<long_0=392572>crppledmason has defeated PapaGringo and received (<long_0:spacer> coins) worth of loot!"
+                .to_string(),
+            clan_name: "Insomniacs".to_string(),
+            rank: "Recruit".to_string(),
+            icon_id: None,
+            is_league_world: None,
+        };
+
+        let mut registered_guild = RegisteredGuildModel::new(123);
+        registered_guild.pk_value_threshold = Some(100_000);
+        let ge_item_mapping: Vec<GetItem> = Vec::new();
+        let get_item_mapping = Ok(ge_item_mapping);
+        let quests = Ok(Vec::new());
+        let clogs = Ok(Vec::new());
+        let mock_job_queue = MockJobQueue::new();
+
+        let handler = OSRSBroadcastHandler::new(
+            clan_message,
+            get_item_mapping,
+            quests,
+            clogs,
+            registered_guild,
+            false,
+            MockDropLogs::new(),
+            MockClanMateCollectionLogTotals::new(),
+            MockClanMates::new(),
+            Arc::from(mock_job_queue),
+        );
+
+        let extracted_message = handler
+            .extract_message()
+            .await
+            .expect("A winning PK with a templated loot value should be broadcast");
+
+        assert_eq!(extracted_message.type_of_broadcast, BroadcastType::Pk);
+        assert_eq!(extracted_message.player_it_happened_to, "crppledmason");
+        assert_eq!(
+            extracted_message.message,
+            "crppledmason has defeated PapaGringo and received (392,572 coins) worth of loot!"
+        );
+    }
+
+    #[tokio::test]
     async fn test_diary_handler_message_sent() {
         let clan_message = ClanMessage {
             sender: "Insomniacs".to_string(),
