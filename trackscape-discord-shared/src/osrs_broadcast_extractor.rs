@@ -74,13 +74,13 @@ pub mod osrs_broadcast_extractor {
     static COMBAT_ACHIEVEMENT_TIER_BROADCAST_EXTRACTOR: Lazy<Regex> = Lazy::new(|| {
         Regex::new(r#"^(?P<player>.*?) has unlocked the (?P<tier>\w+) tier of rewards from Combat Achievements!"#).unwrap()
     });
-    // <str_quest_name_0=The Lost Tribe>, <int_0=19456107>
+    // <str_quest_name_0=The Lost Tribe>, <int_0=19456107>, <long_0=813906>
     static TEMPLATE_DEFINITION: Lazy<Regex> =
-        Lazy::new(|| Regex::new(r"<(?P<name>(?:str|int)_\w+)=(?P<value>[^>]*)>").unwrap());
-    // <str_quest_name_0>, <int_0>, <int_0:spacer>, <switch,int_p1,he's,she's,they're>
+        Lazy::new(|| Regex::new(r"<(?P<name>(?:str|int|long)_\w+)=(?P<value>[^>]*)>").unwrap());
+    // <str_quest_name_0>, <int_0>, <int_0:spacer>, <long_0:spacer>, <switch,int_p1,he's,she's,they're>
     static TEMPLATE_TAG: Lazy<Regex> = Lazy::new(|| {
         Regex::new(
-            r#"<(?:(?P<name>(?:str|int)_\w+)(?::(?P<format>\w+))?|switch,(?P<switch_name>(?:str|int)_\w+),(?P<options>[^>]*))>"#,
+            r#"<(?:(?P<name>(?:str|int|long)_\w+)(?::(?P<format>\w+))?|switch,(?P<switch_name>(?:str|int|long)_\w+),(?P<options>[^>]*))>"#,
         )
         .unwrap()
     });
@@ -1570,6 +1570,33 @@ mod tests {
     }
 
     #[test]
+    fn test_templated_pk_broadcast_extractor() {
+        let pk = osrs_broadcast_extractor::pk_broadcast_extractor(
+            osrs_broadcast_extractor::clean_broadcast_message(
+                "HungReelRow has been defeated by Techart in The Wilderness<long_0=813906> and lost (<long_0:spacer> coins) worth of loot.",
+            ),
+        )
+        .unwrap();
+        assert_eq!(pk.winner, "Techart");
+        assert_eq!(pk.loser, "HungReelRow");
+        assert_eq!(pk.clan_mate, "HungReelRow");
+        assert_eq!(pk.gp_exchanged, Some(813_906));
+        assert!(!pk.clan_mate_won);
+
+        let winner_pk = osrs_broadcast_extractor::pk_broadcast_extractor(
+            osrs_broadcast_extractor::clean_broadcast_message(
+                "<long_0=392572>crppledmason has defeated PapaGringo and received (<long_0:spacer> coins) worth of loot!",
+            ),
+        )
+        .unwrap();
+        assert_eq!(winner_pk.winner, "crppledmason");
+        assert_eq!(winner_pk.loser, "PapaGringo");
+        assert_eq!(winner_pk.clan_mate, "crppledmason");
+        assert_eq!(winner_pk.gp_exchanged, Some(392_572));
+        assert!(winner_pk.clan_mate_won);
+    }
+
+    #[test]
     fn test_invite_broadcast_extractor() {
         let test_invite_broadcasts = get_invite_messages();
         for test_invite_broadcast in test_invite_broadcasts {
@@ -1910,6 +1937,18 @@ mod tests {
     #[case(
         "X has a funny feeling like <int_p1=1><switch,int_p1,he's,she's,they're> being followed: Pet at 5 kills.",
         "X has a funny feeling like she's being followed: Pet at 5 kills."
+    )]
+    #[case(
+        "HungReelRow has been defeated by Techart in The Wilderness<long_0=813906> and lost (<long_0:spacer> coins) worth of loot.",
+        "HungReelRow has been defeated by Techart in The Wilderness and lost (813,906 coins) worth of loot."
+    )]
+    #[case(
+        "HungReelRow has been defeated by Techart in The Wilderness<long_0=2147483648> and lost (<long_0:spacer> coins) worth of loot.",
+        "HungReelRow has been defeated by Techart in The Wilderness and lost (2,147,483,648 coins) worth of loot."
+    )]
+    #[case(
+        "<long_0=392572>crppledmason has defeated PapaGringo and received (<long_0:spacer> coins) worth of loot!",
+        "crppledmason has defeated PapaGringo and received (392,572 coins) worth of loot!"
     )]
     fn test_clean_broadcast_message(#[case] raw: &str, #[case] expected: &str) {
         assert_eq!(
